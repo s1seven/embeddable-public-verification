@@ -224,7 +224,7 @@ export class S1sevenVerify extends TailwindElement("") {
 
 	override render() {
 		return html`
-			<div class="content-center mx-auto px-12 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+			<div class="max-w-[928px] content-center mx-auto px-12 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
 				<div class="lg:col-span-2">${this._showResults ? this.resultTemplate() : this.uploadTemplate()}</div>
 			</div>
 		`;
