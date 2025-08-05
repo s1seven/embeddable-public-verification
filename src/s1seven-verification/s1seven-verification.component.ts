@@ -224,15 +224,7 @@ export class S1sevenVerify extends TailwindElement("") {
 
 	override render() {
 		return html`
-			<div class="max-w-6xl content-center mx-auto my-36 px-12 grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
-				<div class="col-span-1">
-					<h1
-						class="leading-tight sm:leading-tight lg:leading-tight xl:leading-tight font-display font-bold mb-5 text-4xl sm:text-5xl lg:text-4xl xl:text-5xl"
-					>
-						${this.t("verifyCertificate")}
-					</h1>
-					<p class="text-xl font-bold max-w-[28rem] text-base-06 text-gray-600">${this.t("uploadDescription")}</p>
-				</div>
+			<div class="content-center mx-auto px-12 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
 				<div class="lg:col-span-2">${this._showResults ? this.resultTemplate() : this.uploadTemplate()}</div>
 			</div>
 		`;
