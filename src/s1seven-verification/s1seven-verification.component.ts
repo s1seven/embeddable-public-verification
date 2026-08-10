@@ -14,8 +14,14 @@ const translations = {
 		uploadDescription: "Upload a certificate to check the integrity of the data and the authenticity of its originator.",
 		chooseFile: "Choose certificate file",
 		orDrag: "or drag it here",
-		filesSupported: "Files supported: JSON",
+		filesSupported: "Files supported: JSON, PDF",
 		neverStored: "Uploaded certificates are never stored.",
+		invalidFileType: "Invalid file type. Please upload a JSON or PDF certificate.",
+		fileTooLarge: "This file is too large to verify here.",
+		pdfNoCertificate: "This PDF has no embedded certificate.",
+		pdfNotJson: "The embedded certificate is not valid JSON.",
+		pdfCertificateNotFound: "Could not find the certificate in this PDF.",
+		pdfUnreadable: "Could not read this PDF file.",
 		certificateNotarized: "Certificate was notarized",
 		certificateNo: "Certificate no.",
 		from: "From",
@@ -40,8 +46,14 @@ const translations = {
 		uploadDescription: "Zertifikat hochladen um die Integrität und die Authentizität des Erstellers zu prüfen.",
 		chooseFile: "Wähle Zertifikatsdatei",
 		orDrag: "oder ziehe sie hierher",
-		filesSupported: "Unterstützte Dateiformate: JSON",
+		filesSupported: "Unterstützte Dateiformate: JSON, PDF",
 		neverStored: "Hochgeladene Zertifikate werden nie gespeichert.",
+		invalidFileType: "Ungültiger Dateityp. Bitte lade ein JSON- oder PDF-Zertifikat hoch.",
+		fileTooLarge: "Diese Datei ist zu groß, um sie hier zu überprüfen.",
+		pdfNoCertificate: "Dieses PDF enthält kein eingebettetes Zertifikat.",
+		pdfNotJson: "Das eingebettete Zertifikat ist kein gültiges JSON.",
+		pdfCertificateNotFound: "Das Zertifikat konnte in diesem PDF nicht gefunden werden.",
+		pdfUnreadable: "Diese PDF-Datei konnte nicht gelesen werden.",
 		certificateNotarized: "Das Zertifikat ist gültig",
 		certificateNo: "Zertifikats-Nr.",
 		from: "Von",
@@ -90,15 +102,20 @@ export class S1sevenVerify extends TailwindElement("") {
 		this._isFileOver = false;
 	}
 
+	private _isJsonFile(file: File) {
+		return file.type === "application/json" || file.name.toLowerCase().endsWith(".json");
+	}
+
+	private _isPdfFile(file: File) {
+		return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+	}
+
 	private _handleDrop(event: DragEvent) {
 		event.preventDefault();
 		this._isFileOver = false;
 		const file = event.dataTransfer?.files[0];
-		if (file && file.type === "application/json") {
+		if (file) {
 			this._handleFileSelect(file);
-		} else {
-			this._validationError = "Invalid file type. Please upload a JSON file.";
-			this._selectedFile = null;
 		}
 	}
 
@@ -111,7 +128,13 @@ export class S1sevenVerify extends TailwindElement("") {
 		input.value = "";
 	}
 
-	private _handleFileSelect(file: File) {
+	private async _handleFileSelect(file: File) {
+		if (!this._isJsonFile(file) && !this._isPdfFile(file)) {
+			this._validationError = this.t("invalidFileType");
+			this._selectedFile = null;
+			return;
+		}
+
 		this._selectedFile = file;
 		this._validationError = null;
 		this._isValidating = true;
@@ -119,49 +142,69 @@ export class S1sevenVerify extends TailwindElement("") {
 		this._isValid = null;
 		this._showResults = false;
 
-		const reader = new FileReader();
-		reader.onload = async () => {
-			const fileContent = reader.result;
-			try {
-				const response = await fetch("https://app.s1seven.com/api/certificates/verify?mode=live", {
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-					},
-					body: fileContent,
-				});
-
-				const data = await response.json();
-				this._isValidating = false;
-				if (data.isValid) {
-					const { summary, identity, company, hash, timestamp } = data;
-					this._verificationData = { summary, identity, company, hash, timestamp };
-					this._isValid = true;
-					this._validationError = null;
-				} else {
-					this._verificationData = null;
-					this._isValid = false;
-					this._validationError = data?.message ? `Error: ${data.message}` : null;
+		let fileContent: string;
+		try {
+			if (this._isPdfFile(file)) {
+				// pdfjs-dist is heavy — the extractor (and pdfjs) load only on first PDF upload
+				const { extractCertificateFromPdf, PdfExtractionError } = await import("./pdf-certificate-extractor");
+				try {
+					fileContent = await extractCertificateFromPdf(file);
+				} catch (error) {
+					if (error instanceof PdfExtractionError) {
+						const messageKey = {
+							"not-pdf": "invalidFileType",
+							"too-large": "fileTooLarge",
+							"no-attachment": "pdfNoCertificate",
+							"not-json": "pdfNotJson",
+							"not-found": "pdfCertificateNotFound",
+						} as const;
+						throw new Error(this.t(messageKey[error.code]));
+					}
+					throw new Error(this.t("pdfUnreadable"));
 				}
-				this._showResults = true;
-			} catch (error: any) {
-				this._isValidating = false;
-				this._isValid = false;
-				this._verificationData = null;
-				this._validationError = error.message || "An unexpected error occurred during verification.";
-				this._showResults = true;
+			} else {
+				fileContent = await file.text();
 			}
-		};
-		reader.onerror = () => {
-			console.error("File reading error:", reader.error);
+		} catch (error: any) {
+			this._isValidating = false;
+			this._selectedFile = null;
+			this._validationError = error.message || this.t("pdfUnreadable");
+			return;
+		}
+
+		await this._verify(fileContent);
+	}
+
+	private async _verify(fileContent: string) {
+		try {
+			const response = await fetch("https://app.s1seven.com/api/certificates/verify?mode=live", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: fileContent,
+			});
+
+			const data = await response.json();
+			this._isValidating = false;
+			if (data.isValid) {
+				const { summary, identity, company, hash, timestamp } = data;
+				this._verificationData = { summary, identity, company, hash, timestamp };
+				this._isValid = true;
+				this._validationError = null;
+			} else {
+				this._verificationData = null;
+				this._isValid = false;
+				this._validationError = data?.message ? `Error: ${data.message}` : null;
+			}
+			this._showResults = true;
+		} catch (error: any) {
 			this._isValidating = false;
 			this._isValid = false;
-			this._selectedFile = null;
-			this._validationError = "Error reading the selected file.";
-			this._showResults = false;
-		};
-
-		reader.readAsText(file);
+			this._verificationData = null;
+			this._validationError = error.message || "An unexpected error occurred during verification.";
+			this._showResults = true;
+		}
 	}
 
 	private _removeFile() {
@@ -255,7 +298,7 @@ export class S1sevenVerify extends TailwindElement("") {
 			<div class="w-full">
 				<div class="bg-white px-6 py-8 shadow-xl ring-1 ring-gray-900/5 rounded-2xl">
 					<!-- Hidden File Input -->
-					<input type="file" id="certificateInput" class="hidden" accept="application/json" @change="${this._handleFileChange}" />
+					<input type="file" id="certificateInput" class="hidden" accept="application/json,.json,application/pdf,.pdf" @change="${this._handleFileChange}" />
 
 					<!-- Drag and Drop Area / Click Trigger -->
 					<div

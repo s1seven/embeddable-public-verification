@@ -1,8 +1,8 @@
 {
 	"compilerOptions": {
 		"target": "esnext",
-		"module": "NodeNext",
-		"moduleResolution": "nodenext",
+		"module": "esnext",
+		"moduleResolution": "node",
 		"lib": ["esnext", "dom"],
 		"esModuleInterop": true,
 		"isolatedModules": true,

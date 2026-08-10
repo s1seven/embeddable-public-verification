@@ -4,14 +4,25 @@ This is a proof of concept for an embeddable S1Seven public verficiation page.
 
 To use it just bundle the output by running `npm run build` (you may need to first run `npm run install`).
 
-This will add an `s1seven-verification.component.js` file to the `./dist` directory. Add that file to your project (usually to the `public` directory) and add the following to your html file:
+This will add the following files to the `./dist` directory:
+
+- `s1seven-verification.component.js` — the component itself
+- `pdf-certificate-extractor.js` and `pdf.js` — loaded lazily when a PDF certificate is uploaded
+- `pdf.worker.min.mjs` — the pdf.js worker
+
+Copy all four files to your project (usually to the `public` directory, all in the same folder) and add the following to your html file:
 
 ```html
 <s1seven-verify></s1seven-verify>
 <script type="module" src="./s1seven-verification.component.js">script>
 ```
 
-Update the `src` path to point the the `s1seven-verification.component.js` file if necessary.
+Update the `src` path to point the the `s1seven-verification.component.js` file if necessary. The PDF-related files are only downloaded by the browser when a user uploads a PDF certificate; JSON-only verification never loads them.
+
+# Supported certificate formats
+
+- **JSON** — verified directly.
+- **PDF** — the JSON certificate embedded as a PDF attachment (`dmp.json`) is extracted client-side and then verified. Uploaded files never leave the browser except for the extracted JSON sent to the verification API.
 
 # Localization
 
